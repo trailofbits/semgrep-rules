@@ -1,0 +1,14 @@
+# Keep sidecar examples in test checkouts and out of Git source archives.
+/generic/**/*.sh export-ignore
+/go/**/*.go export-ignore
+/hcl/**/*.job export-ignore
+/hcl/**/*.tf export-ignore
+/javascript/**/*.js export-ignore
+/javascript/**/*.ts export-ignore
+/jvm/**/*.java export-ignore
+/jvm/**/*.kt export-ignore
+/python/**/*.py export-ignore
+/rs/**/*.rs export-ignore
+/ruby/**/*.rb export-ignore
+/swift/**/*.swift export-ignore
+/yaml/**/*.test.yaml export-ignore
