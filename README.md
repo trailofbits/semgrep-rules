@@ -15,13 +15,20 @@ $ semgrep --config "p/trailofbits"
 Alternatively, you can clone this repository, navigate to the root folder of your project, and run individual rules using the command below :
 
 ```shell
-$ semgrep --config /path/to/semgrep-rules/semgreprule.yml
+$ semgrep --config /path/to/semgrep-rules/python/pandas-eval.yaml .
 ```
 
-To run all rules from the cloned repository:
+To run all rules from the cloned repository, pass its non-hidden rule directories as separate configurations. Passing the repository root as a configuration can also load unrelated YAML files under `.github/workflows`, which are not Semgrep rules.
 
-```shell
-$ semgrep --config /path/to/semgrep-rules/ .
+For example, in Bash:
+
+```bash
+rules_dir=/path/to/semgrep-rules
+configs=()
+for dir in "$rules_dir"/*/; do
+  configs+=(--config "$dir")
+done
+semgrep "${configs[@]}" .
 ```
 
 ## Useful flags
@@ -29,20 +36,20 @@ $ semgrep --config /path/to/semgrep-rules/ .
 Semgrep will run against all supported code files except for those in your `.gitignore` file. If you want to run the rules against all files and directories, including those in your `.gitignore`, add the `--no-git-ignore` flag.
 
 ```shell
-$ semgrep --config /path/to/semgrep-rules/ . --no-git-ignore
+$ semgrep --config "p/trailofbits" . --no-git-ignore
 ```
 
 You can also tell Semgrep to ignore files and directories that match any pattern. For instance, if you want to tell Semgrep to ignore all Go test files you can run the following:
 
 
 ```shell
-$ semgrep --config /path/to/semgrep-rules/ . --exclude='*_test.go'
+$ semgrep --config "p/trailofbits" . --exclude='*_test.go'
 ```
 
 Use `-o` to output results to a file:
 
 ```shell
-$ semgrep --config /path/to/semgrep-rules/hanging-goroutine.yml -o leaks.txt'
+$ semgrep --config /path/to/semgrep-rules/go/hanging-goroutine.yaml -o leaks.txt .
 ```
 
 ## Rules
