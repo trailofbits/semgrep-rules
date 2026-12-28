@@ -330,3 +330,84 @@ func conv8_parse_uint8(numStr string){
 	fmt.Println("conv8_parse_uint8 result: ", numStr, "->", num)
 }
 
+func checkedSignWithPanic(numStr string) uint64 {
+	// ok: string-to-int-signedness-cast
+	res, err := strconv.ParseInt(numStr, 10, 64)
+	if err != nil {
+		panic(err)
+	}
+	if res < 0 {
+		panic("negative value")
+	}
+	return uint64(res)
+}
+
+func checkedSignWithReturn(numStr string) uint64 {
+	// ok: string-to-int-signedness-cast
+	res, err := strconv.ParseInt(numStr, 10, 64)
+	if err != nil {
+		return 0
+	}
+	if res < 0 {
+		return 0
+	}
+	return uint64(res)
+}
+
+func uncheckedSignAfterWarning(numStr string) uint64 {
+	// ruleid: string-to-int-signedness-cast
+	res, _ := strconv.ParseInt(numStr, 10, 64)
+	if res < 0 {
+		fmt.Println("negative value")
+	}
+	return uint64(res)
+}
+
+func uncheckedSignAfterReassignment(numStr string) uint64 {
+	// ruleid: string-to-int-signedness-cast
+	res, _ := strconv.ParseInt(numStr, 10, 64)
+	if res < 0 {
+		return 0
+	}
+	res = -1
+	return uint64(res)
+}
+
+func checkedSignButNarrowing(numStr string) uint32 {
+	// ruleid: string-to-int-signedness-cast
+	res, _ := strconv.ParseInt(numStr, 10, 64)
+	if res < 0 {
+		return 0
+	}
+	return uint32(res)
+}
+
+func checkedSignWithDirectAssignment(numStr string) uint64 {
+	// ok: string-to-int-signedness-cast
+	res, _ := strconv.ParseInt(numStr, 10, 64)
+	if res < 0 {
+		panic("negative value")
+	}
+	result := uint64(res)
+	return result
+}
+
+func signChangedInElse(numStr string) uint64 {
+	// ruleid: string-to-int-signedness-cast
+	res, _ := strconv.ParseInt(numStr, 10, 64)
+	if res < 0 {
+		return 0
+	} else {
+		res--
+	}
+	return uint64(res)
+}
+
+func castAfterUpdate(numStr string, update func(*int64) bool) bool {
+	// ruleid: string-to-int-signedness-cast
+	res, _ := strconv.ParseInt(numStr, 10, 64)
+	if res < 0 {
+		return false
+	}
+	return update(&res) && uint64(res) > 10
+}

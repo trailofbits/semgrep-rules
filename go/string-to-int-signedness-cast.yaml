@@ -50,10 +50,40 @@ rules:
           ...
           uint64($X)
 
-      - pattern: |
-          $X, ... = strconv.ParseInt(..., ..., 64)
-          ...
-          uint64($X)
+      - patterns:
+          - pattern: |
+              $X, ... = strconv.ParseInt(..., ..., 64)
+              ...
+              uint64($X)
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: |
+                        $X, ... = strconv.ParseInt(..., ..., 64)
+                        ...
+                        if $X < 0 { return ... }
+                        return uint64($X)
+                    - pattern: |
+                        $X, ... = strconv.ParseInt(..., ..., 64)
+                        ...
+                        if $X < 0 { panic(...) }
+                        return uint64($X)
+                    - pattern: |
+                        $X, ... = strconv.ParseInt(..., ..., 64)
+                        ...
+                        if $X < 0 { return ... }
+                        $DST := uint64($X)
+                    - pattern: |
+                        $X, ... = strconv.ParseInt(..., ..., 64)
+                        ...
+                        if $X < 0 { panic(...) }
+                        $DST := uint64($X)
+                # Semgrep also matches an if with an else arm, which can change $X.
+                - pattern-not: |
+                    $X, ... = strconv.ParseInt(..., ..., 64)
+                    ...
+                    if $X < 0 { ... } else { ... }
+                    uint64($X)
 
       - pattern: |
           $X, ... = strconv.ParseUint(..., ..., 64)
