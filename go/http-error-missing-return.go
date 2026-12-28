@@ -547,3 +547,31 @@ func handlerDeferredRegistration(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Write([]byte("registered"))
 }
+
+func handlerLogAfterError(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "GET" {
+		// ok: http-error-missing-return
+		http.Error(w, "bad method", http.StatusMethodNotAllowed)
+		log.Print("rejected request")
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+func handlerLoopThenWrite(w http.ResponseWriter, items []string) {
+	for _, item := range items {
+		if item == "" {
+			// ruleid: http-error-missing-return
+			http.Error(w, "empty item", http.StatusBadRequest)
+		}
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+type errorReporter struct{ Error func(string) }
+
+func reportWithLocalPackageName(http errorReporter) {
+	// ok: http-error-missing-return
+	http.Error("bad input")
+	log.Print("reported")
+}

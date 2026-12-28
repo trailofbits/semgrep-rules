@@ -200,10 +200,7 @@ func bugCrossNameTypo(yErr error) error {
 	return nil
 }
 
-// Err in non-final tuple position (`if err, ok := f(); ok`). The
-// rule's `..., $LOCAL := $EXPR` pattern only binds $LOCAL to the
-// LAST element, so $LOCAL here would be `ok` (not err-like) and the
-// rule does not fire — no shadowed-err shape to flag.
+// Checking the tuple’s boolean result is intentional.
 func okErrInFirstTuplePos() {
 	tupleFn := func() (error, bool) { return nil, true }
 	// ok: shadowed-err-check
@@ -240,6 +237,14 @@ func checkBothErrors(err error) error {
 	// ok: shadowed-err-check
 	if localErr := someFunc(); err != nil && localErr != nil {
 		return errors.Join(err, localErr)
+	}
+	return nil
+}
+
+func checkOuterAfterAssertion(v any, err error) error {
+	// ruleid: shadowed-err-check
+	if localErr, ok := v.(error); ok && err != nil {
+		return localErr
 	}
 	return nil
 }

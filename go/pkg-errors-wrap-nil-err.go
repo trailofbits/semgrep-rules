@@ -453,18 +453,13 @@ func tn11(cond bool) error {
 // function scope (not inside the `if cond` block). The wrap is the last
 // statement of an enclosing `if cond { ... }` block.
 func tn12(cond bool) error {
-	res, err := mayFail()
+	_, err := mayFail()
 	if err != nil {
-		return errors.Wrap(err, "first call")
+		return err
 	}
 
+	_, err = mayFail()
 	if cond {
-		if res > 0 {
-			return nil
-		}
-
-		_, err = mayFail()
-
 		// ok: pkg-errors-wrap-nil-err
 		return errors.Wrap(err, "second call")
 	}
@@ -1090,6 +1085,35 @@ func wrapCheckedCause(invalid bool) error {
 	if invalid {
 		// ruleid: pkg-errors-wrap-nil-err
 		return errors.WithStack(cause)
+	}
+	return nil
+}
+
+func recheckedBeforeWrap(err error, invalid bool) error {
+	if err != nil {
+		return err
+	}
+	if invalid {
+		err = anotherCall()
+		if err != nil {
+			return err
+		}
+		// ruleid: pkg-errors-wrap-nil-err
+		return errors.Wrap(err, "invalid")
+	}
+	return nil
+}
+
+type wrapHelper struct{ Wrap func(error, string) error }
+
+func wrapWithLocalPackageName(err error, invalid bool, helper wrapHelper) error {
+	if err != nil {
+		return err
+	}
+	if invalid {
+		errors := helper
+		// ok: pkg-errors-wrap-nil-err
+		return errors.Wrap(err, "custom wrapper")
 	}
 	return nil
 }

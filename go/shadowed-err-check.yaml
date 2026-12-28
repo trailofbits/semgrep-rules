@@ -23,7 +23,7 @@ rules:
           - pattern: |
               if $LOCAL := $EXPR; $COND { ... }
           - pattern: |
-              if ..., $LOCAL := $EXPR; $COND { ... }
+              if ..., $LOCAL, ... := $EXPR; $COND { ... }
       - metavariable-pattern:
           metavariable: $COND
           patterns:

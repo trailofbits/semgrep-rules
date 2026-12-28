@@ -2,9 +2,11 @@ rules:
   - id: pkg-errors-wrap-nil-err
     languages: [go]
     options:
-      # Keep guard terminators and reassignments in their own statement lists.
+      # Match only unconditional exits at the end of the guard.
       go_deeper_stmt: false
       implicit_return: false
+      taint_unify_mvars: true
+      taint_assume_safe_functions: true
     severity: ERROR
     message: >-
       An earlier check suggests `$ERR` is nil here. `errors.$FN` returns nil
@@ -23,151 +25,71 @@ rules:
         - https://pkg.go.dev/github.com/pkg/errors#Wrap
         - https://pkg.go.dev/github.com/pkg/errors#WithMessage
         - https://pkg.go.dev/github.com/pkg/errors#WithStack
-    patterns:
-      # Anchor to files that import github.com/pkg/errors. Other packages
-      # aliased as `errors` (cockroachdb/errors, emperror.dev/errors) may
-      # have different nil-input semantics.
-      - pattern-inside: |
-          import "github.com/pkg/errors"
-          ...
-      # pkg/errors helpers that return nil for nil error input.
-      - metavariable-pattern:
-          metavariable: $FN
-          pattern-either:
-            - pattern: Wrap
-            - pattern: Wrapf
-            - pattern: WithMessage
-            - pattern: WithMessagef
-            - pattern: WithStack
-      # Re-evaluating a call or field expression could produce a different value.
-      - metavariable-regex:
-          metavariable: $ERR
-          regex: '^[\p{L}_][\p{L}\p{Nd}_]*$'
-      - pattern: errors.$FN($ERR, ...)
-      - pattern-either:
-          # A conditional failure path follows a terminating non-nil guard.
-          - patterns:
-              - pattern-inside:
-                  patterns:
-                    - pattern: |
-                        $BRANCH
-                        ...
-                    - metavariable-regex:
-                        metavariable: $BRANCH
-                        regex: '^(if|switch)\b'
-                    - focus-metavariable: $BRANCH
-              - pattern-either:
-                  - pattern-inside: |
-                      if $ERR != nil {
-                          ...
-                          return ...
-                      }
-                      ...
-                  - patterns:
-                      - pattern-inside: |
-                          if $ERR != nil {
-                              ...
-                              $EXIT(...)
-                          }
-                          ...
-                      - metavariable-pattern:
-                          metavariable: $EXIT
-                          pattern-either:
-                            - pattern: panic
-                            - pattern: log.Fatal
-                            - pattern: log.Fatalf
-                            - pattern: log.Fatalln
-                            - pattern: os.Exit
-                            - pattern: runtime.Goexit
-              # Surrounding `if` already constrains $ERR (direct or as a
-              # conjunct of `&&`).
-              - pattern-not-inside: |
-                  if $ERR != nil {
-                      ...
-                  }
-              - pattern-not-inside: |
-                  if $ERR != nil && ... {
-                      ...
-                  }
-              - pattern-not-inside: |
-                  if ... && $ERR != nil {
-                      ...
-                  }
-              - pattern-not-inside: |
-                  if ... && $ERR != nil && ... {
-                      ...
-                  }
-              - pattern-not-inside: |
-                  if $ERR == nil {
-                      ...
-                  }
-              # Reverse guard: `if $ERR == nil { <terminator> }` proves
-              # $ERR non-nil at the wrap site. Same terminator set.
-              - pattern-not-inside:
-                  pattern-either:
-                    - pattern: |
-                        if $ERR == nil {
-                            ...
-                            return ...
-                        }
-                        ...
-                    - patterns:
-                        - pattern: |
-                            if $ERR == nil {
-                                ...
-                                $REVERSE_EXIT(...)
-                            }
-                            ...
-                        - metavariable-pattern:
-                            metavariable: $REVERSE_EXIT
-                            pattern-either:
-                              - pattern: panic
-                              - pattern: log.Fatal
-                              - pattern: log.Fatalf
-                              - pattern: log.Fatalln
-                              - pattern: os.Exit
-                              - pattern: runtime.Goexit
-          # On the else path the condition established that $ERR is nil.
+    mode: taint
+    # Track the checked value so a fresh assignment invalidates the guard.
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  if $ERR != nil { ...; return ... }
+              - patterns:
+                  - pattern: |
+                      if $ERR != nil { ...; $EXIT(...) }
+                  - metavariable-pattern:
+                      metavariable: $EXIT
+                      pattern-either:
+                        - pattern: panic
+                        - pattern: log.Fatal
+                        - pattern: log.Fatalf
+                        - pattern: log.Fatalln
+                        - pattern: os.Exit
+                        - pattern: runtime.Goexit
+          - metavariable-regex:
+              metavariable: $ERR
+              regex: '^[\p{L}_][\p{L}\p{Nd}_]*$'
+          - focus-metavariable: $ERR
+        by-side-effect: true
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $ERR == nil
+          - focus-metavariable: $ERR
+        by-side-effect: true
+    pattern-sinks:
+      - patterns:
+          - pattern-inside: |
+              import "github.com/pkg/errors"
+              ...
+          - pattern: errors.$FN($ERR, ...)
+          - pattern-not-inside: |
+              func $F(..., errors $T, ...) { ... }
+          - pattern-not-inside: |
+              errors := ...
+              ...
+          - metavariable-pattern:
+              metavariable: $FN
+              pattern-either:
+                - pattern: Wrap
+                - pattern: Wrapf
+                - pattern: WithMessage
+                - pattern: WithMessagef
+                - pattern: WithStack
+          # A trailing wrap at function scope is a common error-return idiom.
           - pattern-inside:
               patterns:
                 - pattern: |
-                    if $ERR != nil {
-                        ...
-                    } else {
-                        $...BODY
-                    }
+                    $BRANCH
+                    ...
+                - metavariable-regex:
+                    metavariable: $BRANCH
+                    regex: '^(if|switch)\b'
+                - focus-metavariable: $BRANCH
+          # Exclude the non-nil arm, including compound error checks.
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern: if $ERR != nil { $...BODY }
+                    - pattern: if $ERR != nil && ... { $...BODY }
+                    - pattern: if ... && $ERR != nil { $...BODY }
+                    - pattern: if ... && $ERR != nil && ... { $...BODY }
                 - focus-metavariable: $...BODY
-          # An else-if arm can be a single if statement without a block.
-          - pattern-inside:
-              patterns:
-                - pattern: |
-                    if $ERR != nil {
-                        ...
-                    } else {
-                        $ARM
-                    }
-                - focus-metavariable: $ARM
-      # A fresh assignment before the wrap invalidates the guard.
-      - pattern-not-inside:
-          patterns:
-            - pattern-either:
-                - pattern: |
-                    $ERR = ...
-                    ...
-                    return $WRAP
-                - pattern: |
-                    ..., $ERR = ...
-                    ...
-                    return $WRAP
-                - pattern: |
-                    $ERR = ...
-                    ...
-                    $ERR = $WRAP
-                - pattern: |
-                    ..., $ERR = ...
-                    ...
-                    $ERR = $WRAP
-            - metavariable-pattern:
-                metavariable: $WRAP
-                pattern: errors.$FN($ERR, ...)
-            - focus-metavariable: $WRAP
+          - focus-metavariable: $ERR
