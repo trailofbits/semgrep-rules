@@ -623,3 +623,29 @@ func returnLocalAuditEncoder(w http.ResponseWriter, dst io.Writer) error {
 	http.Error(w, "bad request", http.StatusBadRequest)
 	return enc.Encode("audit")
 }
+
+func checkItems(w http.ResponseWriter, items []string) {
+	for _, item := range items {
+		if item == "" {
+			// ruleid: http-error-missing-return
+			http.Error(w, "empty item", http.StatusBadRequest)
+		}
+	}
+}
+
+func checkOneItem(w http.ResponseWriter, items []string) {
+	for _, item := range items {
+		if item == "" {
+			// ok: http-error-missing-return
+			http.Error(w, "empty item", http.StatusBadRequest)
+		}
+		break
+	}
+}
+
+func replyToEach(w http.ResponseWriter, writers []http.ResponseWriter) {
+	for _, w := range writers {
+		// ok: http-error-missing-return
+		http.Error(w, "closed", http.StatusGone)
+	}
+}

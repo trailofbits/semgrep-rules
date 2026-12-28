@@ -35,72 +35,96 @@ rules:
           patterns:
             - pattern-either:
                 - patterns:
-                    - pattern: |
-                        http.Error(...)
-                        $NEXT
-                    - pattern: |
-                        $BLOCK
-                        $NEXT
+                    - pattern-either:
+                        - patterns:
+                            - pattern: |
+                                http.Error(...)
+                                $NEXT
+                            - pattern: |
+                                $BLOCK
+                                $NEXT
+                        - patterns:
+                            - pattern: |
+                                $BLOCK
+                                $NEXT
+                            - metavariable-regex:
+                                metavariable: $BLOCK
+                                regex: '^(if|switch|select|for)\b'
+                    # A return can still write to the same response, including after logging.
+                    - pattern-either:
+                        - patterns:
+                            - pattern: |
+                                $BLOCK
+                                $NEXT
+                            - pattern-not: |
+                                $BLOCK
+                                return ...
+                            - pattern-not-inside: |
+                                $BLOCK
+                                log.$LOG(...)
+                                return ...
+                        - patterns:
+                            - pattern-either:
+                                - pattern: |
+                                    $BLOCK
+                                    return $RESULT
+                                - pattern-inside: |
+                                    $BLOCK
+                                    log.$LOG(...)
+                                    return $RESULT
+                            - pattern-either:
+                                - pattern: |
+                                    $BLOCK
+                                    return (<... $W ...>)
+                                - pattern-inside: |
+                                    $BLOCK
+                                    log.$LOG(...)
+                                    return (<... $W ...>)
+                            - metavariable-pattern:
+                                metavariable: $RESULT
+                                pattern-either:
+                                  - pattern: $W.Write(...)
+                                  - pattern: $PKG.NewEncoder($W).Encode(...)
+                                  - pattern: fmt.Fprint($W, ...)
+                                  - pattern: fmt.Fprintf($W, ...)
+                                  - pattern: fmt.Fprintln($W, ...)
+                                  - pattern: io.WriteString($W, ...)
+                    - metavariable-pattern:
+                        metavariable: $NEXT
+                        patterns:
+                          - pattern-not: continue
+                          - pattern-not: continue $LABEL
+                          - pattern-not: break
+                          - pattern-not: break $LABEL
+                          - pattern-not: goto $LABEL
+                          - pattern-not: panic(...)
+                          - pattern-not: log.Fatal(...)
+                          - pattern-not: log.Fatalf(...)
+                          - pattern-not: log.Fatalln(...)
+                          - pattern-not: os.Exit(...)
+                          - pattern-not: runtime.Goexit(...)
+                # A range loop can return to the same response writer on its next iteration.
                 - patterns:
+                    - pattern-either:
+                        - pattern: for range $ITEMS { ... }
+                        - pattern: for $I := range $ITEMS { ... }
+                        - pattern: for $I, $V := range $ITEMS { ... }
+                    - metavariable-pattern:
+                        metavariable: $ITEMS
+                        patterns:
+                          - pattern-not: "0"
+                          - pattern-not: "1"
                     - pattern: |
                         $BLOCK
-                        $NEXT
+                        ...
                     - metavariable-regex:
                         metavariable: $BLOCK
-                        regex: '^(if|switch|select|for)\b'
-            # A return can still write to the same response, including after logging.
-            - pattern-either:
-                - patterns:
-                    - pattern: |
-                        $BLOCK
-                        $NEXT
-                    - pattern-not: |
-                        $BLOCK
-                        return ...
-                    - pattern-not-inside: |
-                        $BLOCK
-                        log.$LOG(...)
-                        return ...
-                - patterns:
+                        regex: '^for\b'
                     - pattern-either:
-                        - pattern: |
-                            $BLOCK
-                            return $RESULT
                         - pattern-inside: |
-                            $BLOCK
-                            log.$LOG(...)
-                            return $RESULT
-                    - pattern-either:
-                        - pattern: |
-                            $BLOCK
-                            return (<... $W ...>)
+                            func $HANDLER(..., $W http.ResponseWriter, ...) { ... }
                         - pattern-inside: |
-                            $BLOCK
-                            log.$LOG(...)
-                            return (<... $W ...>)
-                    - metavariable-pattern:
-                        metavariable: $RESULT
-                        pattern-either:
-                          - pattern: $W.Write(...)
-                          - pattern: $PKG.NewEncoder($W).Encode(...)
-                          - pattern: fmt.Fprint($W, ...)
-                          - pattern: fmt.Fprintf($W, ...)
-                          - pattern: fmt.Fprintln($W, ...)
-                          - pattern: io.WriteString($W, ...)
-            - metavariable-pattern:
-                metavariable: $NEXT
-                patterns:
-                  - pattern-not: continue
-                  - pattern-not: continue $LABEL
-                  - pattern-not: break
-                  - pattern-not: break $LABEL
-                  - pattern-not: goto $LABEL
-                  - pattern-not: panic(...)
-                  - pattern-not: log.Fatal(...)
-                  - pattern-not: log.Fatalf(...)
-                  - pattern-not: log.Fatalln(...)
-                  - pattern-not: os.Exit(...)
-                  - pattern-not: runtime.Goexit(...)
+                            func(..., $W http.ResponseWriter, ...) { ... }
             # Only the nearest successor determines whether execution continues.
             - metavariable-pattern:
                 metavariable: $BLOCK
