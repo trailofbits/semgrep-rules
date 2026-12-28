@@ -382,3 +382,32 @@ func checkedSignButNarrowing(numStr string) uint32 {
 	return uint32(res)
 }
 
+func checkedSignWithDirectAssignment(numStr string) uint64 {
+	// ok: string-to-int-signedness-cast
+	res, _ := strconv.ParseInt(numStr, 10, 64)
+	if res < 0 {
+		panic("negative value")
+	}
+	result := uint64(res)
+	return result
+}
+
+func signChangedInElse(numStr string) uint64 {
+	// ruleid: string-to-int-signedness-cast
+	res, _ := strconv.ParseInt(numStr, 10, 64)
+	if res < 0 {
+		return 0
+	} else {
+		res--
+	}
+	return uint64(res)
+}
+
+func castAfterUpdate(numStr string, update func(*int64) bool) bool {
+	// ruleid: string-to-int-signedness-cast
+	res, _ := strconv.ParseInt(numStr, 10, 64)
+	if res < 0 {
+		return false
+	}
+	return update(&res) && uint64(res) > 10
+}

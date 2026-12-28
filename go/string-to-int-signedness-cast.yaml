@@ -55,22 +55,35 @@ rules:
               $X, ... = strconv.ParseInt(..., ..., 64)
               ...
               uint64($X)
-          # A non-negative int64 fits in uint64. Exclude only guards that
-          # terminate the negative path immediately before the conversion.
-          - pattern-not: |
-              $X, ... = strconv.ParseInt(..., ..., 64)
-              ...
-              if $X < 0 {
-                return ...
-              }
-              uint64($X)
-          - pattern-not: |
-              $X, ... = strconv.ParseInt(..., ..., 64)
-              ...
-              if $X < 0 {
-                panic(...)
-              }
-              uint64($X)
+          - pattern-not:
+              patterns:
+                - pattern-either:
+                    - pattern: |
+                        $X, ... = strconv.ParseInt(..., ..., 64)
+                        ...
+                        if $X < 0 { return ... }
+                        return uint64($X)
+                    - pattern: |
+                        $X, ... = strconv.ParseInt(..., ..., 64)
+                        ...
+                        if $X < 0 { panic(...) }
+                        return uint64($X)
+                    - pattern: |
+                        $X, ... = strconv.ParseInt(..., ..., 64)
+                        ...
+                        if $X < 0 { return ... }
+                        $DST := uint64($X)
+                    - pattern: |
+                        $X, ... = strconv.ParseInt(..., ..., 64)
+                        ...
+                        if $X < 0 { panic(...) }
+                        $DST := uint64($X)
+                # Semgrep also matches an if with an else arm, which can change $X.
+                - pattern-not: |
+                    $X, ... = strconv.ParseInt(..., ..., 64)
+                    ...
+                    if $X < 0 { ... } else { ... }
+                    uint64($X)
 
       - pattern: |
           $X, ... = strconv.ParseUint(..., ..., 64)
