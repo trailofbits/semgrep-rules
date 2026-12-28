@@ -239,3 +239,8 @@ The rules defined in this repository are licensed under AGPLv3.
 
 The sidecar examples *may* be derived from other works, and retain their
 original licenses where required.
+
+Git source archives omit the paired test examples. Use a full checkout
+to run the test suite. When adding an example from another source, record
+its origin, revision and license alongside it. Check the contents of any
+distribution built directly from a checkout separately.
