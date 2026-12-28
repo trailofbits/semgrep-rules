@@ -1,0 +1,129 @@
+rules:
+  - id: pkg-errors-wrap-nil-err
+    languages: [go]
+    options:
+      # Match only unconditional exits at the end of the guard.
+      go_deeper_stmt: false
+      implicit_return: false
+      symmetric_eq: true
+      taint_unify_mvars: true
+      taint_assume_safe_functions: true
+    severity: ERROR
+    message: >-
+      An earlier check suggests `$ERR` is nil here. `errors.$FN` returns nil
+      for a nil input. If this branch should report a failure, return an
+      error describing that failure.
+    metadata:
+      category: security
+      cwe: "CWE-754: Improper Check for Unusual or Exceptional Conditions"
+      subcategory: [audit]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+      technology: [--no-technology--]
+      description: "Wrapping a potentially nil error with `pkg/errors` can hide a failure"
+      references:
+        - https://pkg.go.dev/github.com/pkg/errors#Wrap
+        - https://pkg.go.dev/github.com/pkg/errors#WithMessage
+        - https://pkg.go.dev/github.com/pkg/errors#WithStack
+    mode: taint
+    # If two separate branches use the same condition, an assignment in the
+    # first may still leave the merged value marked as nil at a wrap in the second.
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  if $ERR != nil { ...; return ... }
+              - patterns:
+                  - pattern: |
+                      if $ERR != nil { ...; $EXIT(...) }
+                  - metavariable-pattern:
+                      metavariable: $EXIT
+                      pattern-either:
+                        - pattern: panic
+                        - pattern: log.Fatal
+                        - pattern: log.Fatalf
+                        - pattern: log.Fatalln
+                        - pattern: log.Panic
+                        - pattern: log.Panicf
+                        - pattern: log.Panicln
+                        - pattern: os.Exit
+                        - pattern: runtime.Goexit
+          - metavariable-regex:
+              metavariable: $ERR
+              regex: '^[\p{L}_][\p{L}\p{Nd}_]*$'
+          - focus-metavariable: $ERR
+        by-side-effect: true
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: if $ERR == nil { ...; return ... }
+              - patterns:
+                  - pattern: if $ERR == nil { ...; $EXIT(...) }
+                  - metavariable-pattern:
+                      metavariable: $EXIT
+                      pattern-either:
+                        - pattern: panic
+                        - pattern: log.Fatal
+                        - pattern: log.Fatalf
+                        - pattern: log.Fatalln
+                        - pattern: log.Panic
+                        - pattern: log.Panicf
+                        - pattern: log.Panicln
+                        - pattern: os.Exit
+                        - pattern: runtime.Goexit
+          - focus-metavariable: $ERR
+        by-side-effect: true
+      # A callee can replace the error through its address.
+      - patterns:
+          - pattern: $F(..., &$ERR, ...)
+          - focus-metavariable: $ERR
+        by-side-effect: true
+    pattern-sinks:
+      - patterns:
+          - pattern-inside: |
+              import "github.com/pkg/errors"
+              ...
+          - pattern: errors.$FN($ERR, ...)
+          # An inline goroutine may observe a later value of the captured error.
+          - pattern-not-inside: |
+              go func(...) { ... }(...)
+          - pattern-not-inside: |
+              func $F(..., errors $T, ...) { ... }
+          - pattern-not-inside: |
+              errors := ...
+              ...
+          - metavariable-pattern:
+              metavariable: $FN
+              pattern-either:
+                - pattern: Wrap
+                - pattern: Wrapf
+                - pattern: WithMessage
+                - pattern: WithMessagef
+                - pattern: WithStack
+          # A trailing wrap at function scope is a common error-return idiom.
+          - pattern-either:
+              - pattern-inside: if ... { ... }
+              - pattern-inside: |
+                  switch ... { case ...: ... }
+              - pattern-inside: |
+                  switch { case ...: ... }
+          # The non-nil check applies until the error is reassigned in this arm.
+          - pattern-not-inside:
+              patterns:
+                - pattern-either:
+                    - pattern: if $ERR != nil { $...BODY }
+                    - pattern: if ... && $ERR != nil && ... { $...BODY }
+                - metavariable-pattern:
+                    metavariable: $...BODY
+                    patterns:
+                      - pattern: $WRAP
+                      - pattern: errors.$FN($ERR, ...)
+                      - pattern-not-inside: |
+                          $ERR = ...
+                          ...
+                      - pattern-not-inside: |
+                          ..., $ERR = ...
+                          ...
+                - focus-metavariable: $WRAP
+          - focus-metavariable: $ERR

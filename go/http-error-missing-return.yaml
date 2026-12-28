@@ -1,0 +1,137 @@
+rules:
+  - id: http-error-missing-return
+    languages: [go]
+    # Go closures do not implicitly return their last expression.
+    options:
+      implicit_return: false
+      symbolic_propagation: true
+    severity: ERROR
+    message: >-
+      `http.Error` writes an error response and execution continues.
+      Return after the call if the handler should stop processing this request.
+    metadata:
+      category: security
+      cwe: "CWE-754: Improper Check for Unusual or Exceptional Conditions"
+      subcategory: [vuln]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+      technology: [--no-technology--]
+      description: "Missing `return` after `http.Error` lets the handler continue executing"
+      references:
+        - https://pkg.go.dev/net/http#Error
+    patterns:
+      # Anchor to files importing net/http so `http.Error` resolves to stdlib.
+      - pattern-inside: |
+          import "net/http"
+          ...
+      - pattern: http.Error($W, ...)
+      - pattern-not-inside: |
+          func $F(..., http $T, ...) { ... }
+      - pattern-not-inside: |
+          http := ...
+          ...
+      - pattern-inside:
+          patterns:
+            - pattern-either:
+                - patterns:
+                    - pattern: |
+                        $BLOCK
+                        $NEXT
+                    # A return can still write to the same response, including after logging.
+                    - pattern-either:
+                        - patterns:
+                            - pattern: |
+                                $BLOCK
+                                $NEXT
+                            - pattern-not: |
+                                $BLOCK
+                                return ...
+                            - pattern-not-inside: |
+                                $BLOCK
+                                log.$LOG(...)
+                                return ...
+                        - patterns:
+                            - pattern-either:
+                                - pattern: |
+                                    $BLOCK
+                                    return $RESULT
+                                - pattern-inside: |
+                                    $BLOCK
+                                    log.$LOG(...)
+                                    return $RESULT
+                            - pattern-either:
+                                - pattern: |
+                                    $BLOCK
+                                    return (<... $W ...>)
+                                - pattern-inside: |
+                                    $BLOCK
+                                    log.$LOG(...)
+                                    return (<... $W ...>)
+                            - metavariable-pattern:
+                                metavariable: $RESULT
+                                pattern-either:
+                                  - pattern: $W.Write(...)
+                                  - pattern: $PKG.NewEncoder($W).Encode(...)
+                                  - pattern: fmt.Fprint($W, ...)
+                                  - pattern: fmt.Fprintf($W, ...)
+                                  - pattern: fmt.Fprintln($W, ...)
+                                  - pattern: io.WriteString($W, ...)
+                    - metavariable-pattern:
+                        metavariable: $NEXT
+                        patterns:
+                          - pattern-not: continue
+                          - pattern-not: continue $LABEL
+                          - pattern-not: break
+                          - pattern-not: break $LABEL
+                          - pattern-not: goto $LABEL
+                          - pattern-not: panic(...)
+                          - pattern-not: log.Fatal(...)
+                          - pattern-not: log.Fatalf(...)
+                          - pattern-not: log.Fatalln(...)
+                          - pattern-not: log.Panic(...)
+                          - pattern-not: log.Panicf(...)
+                          - pattern-not: log.Panicln(...)
+                          - pattern-not: os.Exit(...)
+                          - pattern-not: runtime.Goexit(...)
+                # A range loop can return to the same response writer on its next iteration.
+                - patterns:
+                    - pattern-either:
+                        - pattern: for range $ITEMS { ... }
+                        - pattern: for $I := range $ITEMS { ... }
+                        - pattern: for $I, $V := range $ITEMS { ... }
+                    - metavariable-pattern:
+                        metavariable: $ITEMS
+                        patterns:
+                          - pattern-not: "0"
+                          - pattern-not: "1"
+                    - pattern: |
+                        $BLOCK
+                        ...
+                    - metavariable-regex:
+                        metavariable: $BLOCK
+                        regex: '^for\b'
+                    - pattern-either:
+                        - pattern-inside: |
+                            func $HANDLER(..., $W http.ResponseWriter, ...) { ... }
+                        - pattern-inside: |
+                            func(..., $W http.ResponseWriter, ...) { ... }
+            # Only the nearest successor determines whether execution continues.
+            - metavariable-pattern:
+                metavariable: $BLOCK
+                patterns:
+                  - pattern: http.Error($W, ...)
+                  - pattern: $CALL
+                  - pattern-not-inside: |
+                      func(...) { ... }
+                  - pattern-not-inside: |
+                      func $NAME(...) { ... }
+                  - pattern-not-inside: go $F(...)
+                  - pattern-not-inside: defer $F(...)
+                  - pattern-not-inside:
+                      patterns:
+                        - pattern: |
+                            $INNER
+                            $FOLLOWING
+                        - focus-metavariable: $INNER
+            - focus-metavariable: $CALL
