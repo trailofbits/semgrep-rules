@@ -40,6 +40,12 @@ rules:
       - metavariable-regex:
           metavariable: $LOCAL
           regex: ^(e|err\d*|error|err[A-Z][a-zA-Z0-9]*|[a-z][a-zA-Z0-9]*Err[a-zA-Z0-9]*)$
+      # Counts such as errCount can match the naming heuristic.
+      - metavariable-pattern:
+          metavariable: $EXPR
+          patterns:
+            - pattern-not: len(...)
+            - pattern-not: cap(...)
       # Cleanup may preserve an earlier error in a named result.
       - pattern-not: |
           if $LOCAL := $EXPR; $CHECK == nil { $CHECK = $LOCAL }

@@ -1175,3 +1175,21 @@ func wrapAfterOutputParameter(err error, fill func(*error), invalid bool) error 
 	}
 	return nil
 }
+
+func wrapAfterLogPanic(err error, invalid bool) error {
+	if err != nil {
+		log.Panicln(err)
+	}
+	if invalid {
+		// ruleid: pkg-errors-wrap-nil-err
+		return errors.Wrap(err, "invalid")
+	}
+	if err == nil {
+		log.Panic("unexpected success")
+	}
+	if someCondition() {
+		// ok: pkg-errors-wrap-nil-err
+		return errors.Wrap(err, "failure")
+	}
+	return nil
+}

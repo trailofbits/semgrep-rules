@@ -35,21 +35,9 @@ rules:
           patterns:
             - pattern-either:
                 - patterns:
-                    - pattern-either:
-                        - patterns:
-                            - pattern: |
-                                http.Error(...)
-                                $NEXT
-                            - pattern: |
-                                $BLOCK
-                                $NEXT
-                        - patterns:
-                            - pattern: |
-                                $BLOCK
-                                $NEXT
-                            - metavariable-regex:
-                                metavariable: $BLOCK
-                                regex: '^(if|switch|select|for)\b'
+                    - pattern: |
+                        $BLOCK
+                        $NEXT
                     # A return can still write to the same response, including after logging.
                     - pattern-either:
                         - patterns:
@@ -101,6 +89,9 @@ rules:
                           - pattern-not: log.Fatal(...)
                           - pattern-not: log.Fatalf(...)
                           - pattern-not: log.Fatalln(...)
+                          - pattern-not: log.Panic(...)
+                          - pattern-not: log.Panicf(...)
+                          - pattern-not: log.Panicln(...)
                           - pattern-not: os.Exit(...)
                           - pattern-not: runtime.Goexit(...)
                 # A range loop can return to the same response writer on its next iteration.
@@ -133,6 +124,10 @@ rules:
                   - pattern: $CALL
                   - pattern-not-inside: |
                       func(...) { ... }
+                  - pattern-not-inside: |
+                      func $NAME(...) { ... }
+                  - pattern-not-inside: go $F(...)
+                  - pattern-not-inside: defer $F(...)
                   - pattern-not-inside:
                       patterns:
                         - pattern: |

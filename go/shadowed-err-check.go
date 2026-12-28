@@ -259,3 +259,10 @@ func keepFirstError(c io.Closer, work func() error) (err error) {
 	}()
 	return work()
 }
+
+func recordErrorCount(err error, errs []error) {
+	// ok: shadowed-err-check
+	if errCount := len(errs); err != nil {
+		fmt.Println(errCount, err)
+	}
+}

@@ -44,6 +44,9 @@ rules:
                         - pattern: log.Fatal
                         - pattern: log.Fatalf
                         - pattern: log.Fatalln
+                        - pattern: log.Panic
+                        - pattern: log.Panicf
+                        - pattern: log.Panicln
                         - pattern: os.Exit
                         - pattern: runtime.Goexit
           - metavariable-regex:
@@ -64,6 +67,9 @@ rules:
                         - pattern: log.Fatal
                         - pattern: log.Fatalf
                         - pattern: log.Fatalln
+                        - pattern: log.Panic
+                        - pattern: log.Panicf
+                        - pattern: log.Panicln
                         - pattern: os.Exit
                         - pattern: runtime.Goexit
           - focus-metavariable: $ERR

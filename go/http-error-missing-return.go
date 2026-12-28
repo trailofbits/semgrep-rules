@@ -649,3 +649,17 @@ func replyToEach(w http.ResponseWriter, writers []http.ResponseWriter) {
 		http.Error(w, "closed", http.StatusGone)
 	}
 }
+
+func panicAfterError(w http.ResponseWriter) {
+	// ok: http-error-missing-return
+	http.Error(w, "bad request", http.StatusBadRequest)
+	log.Panicf("request failed with status %d", http.StatusBadRequest)
+}
+
+func writeAfterBlock(w http.ResponseWriter) {
+	{
+		// ruleid: http-error-missing-return
+		http.Error(w, "bad request", http.StatusBadRequest)
+	}
+	w.WriteHeader(http.StatusOK)
+}
