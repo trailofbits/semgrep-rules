@@ -44,6 +44,7 @@ func tp2() error {
 
 	return nil
 }
+
 // TP3: branchy reassignment — `err` is reassigned only inside an inner
 // `if branch { ... return }`, so along the wrap path `err` is still
 // proven-nil from the outer guard. The reassignment lives in a sibling
@@ -371,9 +372,7 @@ func tn8() error {
 	return nil
 }
 
-// TN9: variable name `result` doesn't match the err-like regex even after a
-// preceding `if err != nil { return }` — we don't flag wraps of
-// non-error-shaped names.
+// The guard checks err, while the call wraps result.
 func tn9() error {
 	err := anotherCall()
 	if err != nil {
@@ -1008,10 +1007,7 @@ func tn30(cond bool) error {
 	return nil
 }
 
-// Wrap inside a `switch`-case after a guard is a known FN: Case A's
-// `pattern-inside` enumerates `if`-blocks but not `case` bodies, so
-// the wrap is not recognized as being inside a non-err conditional.
-func tnSwitchCaseKnownFN(cond int) error {
+func wrapInSwitchCase(cond int) error {
 	err := anotherCall()
 	if err != nil {
 		return err
@@ -1019,8 +1015,8 @@ func tnSwitchCaseKnownFN(cond int) error {
 
 	switch cond {
 	case 1:
-		// ok: pkg-errors-wrap-nil-err
-		return errors.Wrap(err, "switch-case wrap (known FN)")
+		// ruleid: pkg-errors-wrap-nil-err
+		return errors.Wrap(err, "switch-case wrap")
 	}
 	return nil
 }
@@ -1044,3 +1040,56 @@ func tpGoroutineWrap() error {
 	return nil
 }
 
+func conditionalGuard(stop, invalid bool) error {
+	err := anotherCall()
+	if err != nil {
+		if stop {
+			return err
+		}
+	}
+	if invalid {
+		// ok: pkg-errors-wrap-nil-err
+		return errors.Wrap(err, "may still be non-nil")
+	}
+	return nil
+}
+
+func reassignedBeforeWrap(invalid bool) error {
+	err := anotherCall()
+	if err != nil {
+		return err
+	}
+	if invalid {
+		err = anotherCall()
+		log.Print("checked again")
+		// ok: pkg-errors-wrap-nil-err
+		return errors.Wrap(err, "second call")
+	}
+	return nil
+}
+
+func wrapBeforeLaterAssignment(invalid bool) error {
+	err := anotherCall()
+	if err != nil {
+		return err
+	}
+	if invalid {
+		// ruleid: pkg-errors-wrap-nil-err
+		return errors.Wrap(err, "invalid")
+	}
+	err = anotherCall()
+	// ok: pkg-errors-wrap-nil-err
+	return errors.Wrap(err, "later call")
+}
+
+func wrapCheckedCause(invalid bool) error {
+	cause := anotherCall()
+	if cause != nil {
+		return cause
+	}
+	if invalid {
+		// ruleid: pkg-errors-wrap-nil-err
+		return errors.WithStack(cause)
+	}
+	return nil
+}

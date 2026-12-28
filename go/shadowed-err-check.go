@@ -7,15 +7,15 @@ import (
 	"net/http"
 )
 
-func someFunc() error                         { return nil }
-func multiReturn() (int, error)               { return 0, nil }
-func tripleReturn() (int, string, error)      { return 0, "", nil }
-func xFunc(_ context.Context) error     { return nil }
-func compute() int                            { return 0 }
-func httpServer() *http.Server                { return &http.Server{} }
-func newCtx() context.Context                 { return context.Background() }
-func errorsJoin(errs ...error) error          { return errors.Join(errs...) }
-func wrap(s string, e error) error            { return fmt.Errorf(s+": %w", e) }
+func someFunc() error                    { return nil }
+func multiReturn() (int, error)          { return 0, nil }
+func tripleReturn() (int, string, error) { return 0, "", nil }
+func xFunc(_ context.Context) error      { return nil }
+func compute() int                       { return 0 }
+func httpServer() *http.Server           { return &http.Server{} }
+func newCtx() context.Context            { return context.Background() }
+func errorsJoin(errs ...error) error     { return errors.Join(errs...) }
+func wrap(s string, e error) error       { return fmt.Errorf(s+": %w", e) }
 
 func bugSimple(err error) error {
 	// ruleid: shadowed-err-check
@@ -60,7 +60,6 @@ func bugEqualsNil() (err error) {
 	}
 	return
 }
-
 
 func okSimple() error {
 	// ok: shadowed-err-check
@@ -213,13 +212,34 @@ func okErrInFirstTuplePos() {
 	}
 }
 
-// Compound `&&` check is a known FN: the rule's pattern matches
-// `$CHECK != nil` directly, not `$CHECK != nil && ...`. Documented
-// here so a future change extending the pattern can update this
-// marker.
-func okCompoundCheckKnownFN(err error, retries int) {
-	// ok: shadowed-err-check
+func compoundCheck(err error, retries int) {
+	// ruleid: shadowed-err-check
 	if xErr := someFunc(); err != nil && retries < 3 {
 		_ = xErr
 	}
+}
+
+func checkFirstOfTwoErrors() error {
+	twoErrors := func() (error, error) { return nil, nil }
+	// ok: shadowed-err-check
+	if err, cleanupErr := twoErrors(); err != nil {
+		return errors.Join(err, cleanupErr)
+	}
+	return nil
+}
+
+func reversedNilCheck(err error) error {
+	// ruleid: shadowed-err-check
+	if localErr := someFunc(); nil != err {
+		return localErr
+	}
+	return nil
+}
+
+func checkBothErrors(err error) error {
+	// ok: shadowed-err-check
+	if localErr := someFunc(); err != nil && localErr != nil {
+		return errors.Join(err, localErr)
+	}
+	return nil
 }

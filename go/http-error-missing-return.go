@@ -9,10 +9,9 @@ import (
 	"runtime"
 )
 
-
 var errSentinel = errors.New("sentinel")
 
-func checkAuth(r *http.Request) error                  { return errors.New("x") }
+func checkAuth(r *http.Request) error                       { return errors.New("x") }
 func getUser(r *http.Request) (string, error)               { return "", errors.New("x") }
 func doSomething(r *http.Request) error                     { return errors.New("x") }
 func processRequest(w http.ResponseWriter, r *http.Request) {}
@@ -47,7 +46,7 @@ func handlerLogThenContinue(w http.ResponseWriter, r *http.Request) {
 	processRequest(w, r)
 }
 
-// http.Error followed by another statement in the same block — Case B.
+// http.Error followed by another statement in the same block.
 func handlerErrorFollowedByWrite(w http.ResponseWriter, r *http.Request) {
 	// ruleid: http-error-missing-return
 	http.Error(w, "boom", http.StatusInternalServerError)
@@ -117,7 +116,7 @@ func handlerNestedReturn(w http.ResponseWriter, r *http.Request) {
 }
 
 // The if-block is the LAST statement of the function — there is no
-// `$NEXT` after it, so Case A's pattern-inside requirement (a trailing
+// `$NEXT` after it, so the rule’s requirement (a trailing
 // statement after the if-chain) is not met and the rule does not fire.
 func handlerEndOfFunction(w http.ResponseWriter, r *http.Request) {
 	if err := doSomething(r); err != nil {
@@ -170,8 +169,7 @@ func handlerOsExit(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("ok"))
 }
 
-// Terminator follows the if-block at the enclosing scope (Case A's
-// "next-stmt is terminator" exclusion).
+// The statement after the enclosing if terminates the handler.
 func handlerNextStmtLogFatal(w http.ResponseWriter, r *http.Request) {
 	if err := doSomething(r); err != nil {
 		// ok: http-error-missing-return
@@ -181,14 +179,14 @@ func handlerNextStmtLogFatal(w http.ResponseWriter, r *http.Request) {
 	log.Fatal("downstream did not run")
 }
 
-// Case B: log.Fatal immediately after http.Error — not flagged.
+// log.Fatal immediately after http.Error — not flagged.
 func handlerCaseBLogFatal(w http.ResponseWriter, r *http.Request) {
 	// ok: http-error-missing-return
 	http.Error(w, "boom", http.StatusInternalServerError)
 	log.Fatalf("boom %d", 1)
 }
 
-// Case B: os.Exit immediately after http.Error — not flagged.
+// os.Exit immediately after http.Error — not flagged.
 func handlerCaseBOsExit(w http.ResponseWriter, r *http.Request) {
 	// ok: http-error-missing-return
 	http.Error(w, "boom", http.StatusInternalServerError)
@@ -196,7 +194,7 @@ func handlerCaseBOsExit(w http.ResponseWriter, r *http.Request) {
 }
 
 // Sanity: an identifier whose name *starts with* "return" must not be
-// mistaken for a return statement by the terminator regex.
+// mistaken for a return statement.
 func handlerReturnPrefixIsNotTerminator(w http.ResponseWriter, r *http.Request) {
 	if err := doSomething(r); err != nil {
 		// ruleid: http-error-missing-return
@@ -248,8 +246,7 @@ func handlerElseIfNextTerm(w http.ResponseWriter, r *http.Request) {
 	log.Fatal("downstream did not run")
 }
 
-// Trailing `return` after the inner if-else satisfies Case A's
-// terminator subtraction at the outer scope, so neither inner
+// Trailing `return` after the inner if-else ends the handler, so neither inner
 // `http.Error` is flagged.
 func handlerNestedNoInnerReturn(w http.ResponseWriter, r *http.Request) {
 	if err := doSomething(r); err != nil {
@@ -450,7 +447,7 @@ func handlerSwitchMultiCase(w http.ResponseWriter, r *http.Request) {
 }
 
 // Switch with init clause: `switch $INIT; $X { ... }` followed by
-// trailing code — exercises the init-form `pattern-inside` branches.
+// trailing code.
 func handlerSwitchWithInit(w http.ResponseWriter, r *http.Request) {
 	switch m := r.Method; m {
 	case "POST":
@@ -504,9 +501,7 @@ func registerHandlerOK() {
 	})
 }
 
-// `select` cases are caught by the existing switch-shaped patterns
-// (Semgrep's Go AST treats `select` similarly to `switch`), so a
-// fall-through bug inside a `select` case is flagged the same way.
+// Execution continues after the select when this case writes an error.
 func handlerSelectFallThrough(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	select {
@@ -515,4 +510,40 @@ func handlerSelectFallThrough(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "timeout", http.StatusGatewayTimeout)
 	}
 	w.Write([]byte("done"))
+}
+
+func handlerFinalError(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "GET" {
+		return
+	}
+	// ok: http-error-missing-return
+	http.Error(w, "bad method", http.StatusMethodNotAllowed)
+}
+
+func handlerConditionalReturn(w http.ResponseWriter, r *http.Request) {
+	// ruleid: http-error-missing-return
+	http.Error(w, "bad method", http.StatusMethodNotAllowed)
+	if r.Method == "HEAD" {
+		return
+	}
+	w.Write([]byte("done"))
+}
+
+func handlerWriteBeforeOuterReturn(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "POST" {
+		// ruleid: http-error-missing-return
+		http.Error(w, "no posts", http.StatusMethodNotAllowed)
+		w.Write([]byte("done"))
+	}
+	return
+}
+
+func handlerDeferredRegistration(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "POST" {
+		http.HandleFunc("/later", func(w http.ResponseWriter, r *http.Request) {
+			// ok: http-error-missing-return
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		})
+	}
+	w.Write([]byte("registered"))
 }

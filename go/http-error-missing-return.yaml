@@ -6,13 +6,8 @@ rules:
       implicit_return: false
     severity: ERROR
     message: >-
-      `http.Error` writes a complete response but does not stop handler
-      execution. When the call is not followed by `return` (or another
-      terminating statement), the handler keeps running, potentially writing
-      additional response bytes, performing actions that should have been
-      gated by the response, or producing a malformed/duplicated response.
-      Add a `return` immediately after the call, or otherwise terminate the
-      control flow.
+      `http.Error` writes an error response and execution continues.
+      Return after the call if the handler should stop processing this request.
     metadata:
       category: security
       cwe: "CWE-754: Improper Check for Unusual or Exceptional Conditions"
@@ -29,107 +24,68 @@ rules:
       - pattern-inside: |
           import "net/http"
           ...
-      - pattern: http.Error(...)
       - pattern-either:
-          - pattern-inside: |
-              http.Error(...)
-              $NEXT
-          - pattern-inside:
-              pattern-either:
-                - pattern: |
-                    if ... {
-                      ...
-                    }
-                    $NEXT
-                - pattern: |
-                    if $INIT; ... {
-                      ...
-                    }
-                    $NEXT
-                - pattern: |
-                    switch $INIT; ... {
-                    case ...:
-                      ...
-                    }
-                    $NEXT
-                - pattern: |
-                    switch ... {
-                    case ...:
-                      ...
-                    }
-                    $NEXT
-                - pattern: |
-                    switch {
-                    case ...:
-                      ...
-                    }
-                    $NEXT
-      - pattern-not-inside:
+          - patterns:
+              - pattern: |
+                  http.Error(...)
+                  $NEXT
+              - pattern: |
+                  $BLOCK
+                  $NEXT
+          - patterns:
+              - pattern: |
+                  $BLOCK
+                  $NEXT
+              - metavariable-regex:
+                  metavariable: $BLOCK
+                  regex: '^(if|switch|select)\b'
+      - pattern-not: |
+          $BLOCK
+          return ...
+      - pattern-not: |
+          $BLOCK
+          continue
+      - pattern-not: |
+          $BLOCK
+          continue $LABEL
+      - pattern-not: |
+          $BLOCK
+          break
+      - pattern-not: |
+          $BLOCK
+          break $LABEL
+      - pattern-not: |
+          $BLOCK
+          goto $LABEL
+      - pattern-not:
           patterns:
             - pattern: |
-                http.Error(...)
-                $TERM
+                $BLOCK
+                $EXIT(...)
             - metavariable-pattern:
-                metavariable: $TERM
+                metavariable: $EXIT
                 pattern-either:
-                  - pattern: return ...
-                  - pattern: panic(...)
-                  - pattern: log.Fatal(...)
-                  - pattern: log.Fatalf(...)
-                  - pattern: log.Fatalln(...)
-                  - pattern: os.Exit(...)
-                  - pattern: runtime.Goexit()
-                  - pattern: continue
-                  - pattern: continue $LABEL
-                  - pattern: break
-                  - pattern: break $LABEL
-                  - pattern: goto $LABEL
-      - pattern-not-inside:
+                  - pattern: panic
+                  - pattern: log.Fatal
+                  - pattern: log.Fatalf
+                  - pattern: log.Fatalln
+                  - pattern: os.Exit
+                  - pattern: runtime.Goexit
+      # Only the nearest successor determines whether execution continues.
+      - metavariable-pattern:
+          metavariable: $BLOCK
           patterns:
-            - pattern-either:
-                - pattern: |
-                    if ... {
-                      ...
-                    }
-                    $TERM
-                - pattern: |
-                    if $INIT; ... {
-                      ...
-                    }
-                    $TERM
-                - pattern: |
-                    switch $INIT; ... {
-                    case ...:
-                      ...
-                    }
-                    $TERM
-                - pattern: |
-                    switch ... {
-                    case ...:
-                      ...
-                    }
-                    $TERM
-                - pattern: |
-                    switch {
-                    case ...:
-                      ...
-                    }
-                    $TERM
+            - pattern: http.Error(...)
+            - pattern: $CALL(...)
             - metavariable-pattern:
-                metavariable: $TERM
-                pattern-either:
-                  - pattern: return ...
-                  - pattern: panic(...)
-                  - pattern: log.Fatal(...)
-                  - pattern: log.Fatalf(...)
-                  - pattern: log.Fatalln(...)
-                  - pattern: os.Exit(...)
-                  - pattern: runtime.Goexit()
-                  - pattern: continue
-                  - pattern: continue $LABEL
-                  - pattern: break
-                  - pattern: break $LABEL
-                  - pattern: goto $LABEL
-            - pattern-not: |
-                http.Error(...)
-                $ANY
+                metavariable: $CALL
+                pattern: http.Error
+            - pattern-not-inside: |
+                func(...) { ... }
+            - pattern-not-inside:
+                patterns:
+                  - pattern: |
+                      $INNER
+                      $FOLLOWING
+                  - focus-metavariable: $INNER
+      - focus-metavariable: $CALL
