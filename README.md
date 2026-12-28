@@ -25,7 +25,7 @@ For example, in Bash:
 ```bash
 rules_dir=/path/to/semgrep-rules
 configs=()
-for dir in "$rules_dir"/*/; do
+for dir in "$rules_dir"/[!.]*/; do
   configs+=(--config "$dir")
 done
 semgrep "${configs[@]}" .
