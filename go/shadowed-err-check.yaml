@@ -40,6 +40,9 @@ rules:
       - metavariable-regex:
           metavariable: $LOCAL
           regex: ^(e|err\d*|error|err[A-Z][a-zA-Z0-9]*|[a-z][a-zA-Z0-9]*Err[a-zA-Z0-9]*)$
+      # Cleanup may preserve an earlier error in a named result.
+      - pattern-not: |
+          if $LOCAL := $EXPR; $CHECK == nil { $CHECK = $LOCAL }
       # Checking any error declared by this initializer can be intentional.
       - pattern-not:
           patterns:

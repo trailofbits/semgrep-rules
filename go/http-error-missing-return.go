@@ -1,8 +1,10 @@
 package test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -574,4 +576,34 @@ func reportWithLocalPackageName(http errorReporter) {
 	// ok: http-error-missing-return
 	http.Error("bad input")
 	log.Print("reported")
+}
+
+func returnEncodedResponse(w http.ResponseWriter, invalid bool) error {
+	if invalid {
+		// ruleid: http-error-missing-return
+		http.Error(w, "bad request", http.StatusBadRequest)
+	}
+	return json.NewEncoder(w).Encode("ok")
+}
+
+func returnOtherEncoding(w http.ResponseWriter, dst io.Writer) error {
+	// ok: http-error-missing-return
+	http.Error(w, "bad request", http.StatusBadRequest)
+	return json.NewEncoder(dst).Encode("audit")
+}
+
+func logThenWriteResponse(w http.ResponseWriter) (int, error) {
+	// ruleid: http-error-missing-return
+	http.Error(w, "bad request", http.StatusBadRequest)
+	log.Print("bad request")
+	return w.Write([]byte("ok"))
+}
+
+func returnEncodedAfterStop(w http.ResponseWriter, invalid bool) error {
+	if invalid {
+		// ok: http-error-missing-return
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return nil
+	}
+	return json.NewEncoder(w).Encode("ok")
 }

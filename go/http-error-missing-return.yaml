@@ -24,16 +24,12 @@ rules:
       - pattern-inside: |
           import "net/http"
           ...
-      - pattern: http.Error(...)
+      - pattern: http.Error($W, ...)
       - pattern-not-inside: |
           func $F(..., http $T, ...) { ... }
       - pattern-not-inside: |
           http := ...
           ...
-      - pattern-not-inside: |
-          http.Error(...)
-          log.$LOG(...)
-          return ...
       - pattern-inside:
           patterns:
             - pattern-either:
@@ -51,43 +47,60 @@ rules:
                     - metavariable-regex:
                         metavariable: $BLOCK
                         regex: '^(if|switch|select|for)\b'
-            - pattern-not: |
-                $BLOCK
-                return ...
-            - pattern-not: |
-                $BLOCK
-                continue
-            - pattern-not: |
-                $BLOCK
-                continue $LABEL
-            - pattern-not: |
-                $BLOCK
-                break
-            - pattern-not: |
-                $BLOCK
-                break $LABEL
-            - pattern-not: |
-                $BLOCK
-                goto $LABEL
-            - pattern-not:
+            # A return can still write to the same response, including after logging.
+            - pattern-either:
+                - patterns:
+                    - pattern: |
+                        $BLOCK
+                        $NEXT
+                    - pattern-not: |
+                        $BLOCK
+                        return ...
+                    - pattern-not-inside: |
+                        $BLOCK
+                        log.$LOG(...)
+                        return ...
+                - patterns:
+                    - pattern-either:
+                        - pattern: |
+                            $BLOCK
+                            return $RESULT
+                        - pattern-inside: |
+                            $BLOCK
+                            log.$LOG(...)
+                            return $RESULT
+                    - pattern-inside: |
+                        $BLOCK
+                        ...
+                        return (<... $W ...>)
+                    - metavariable-pattern:
+                        metavariable: $RESULT
+                        pattern-either:
+                          - pattern: $W.Write(...)
+                          - pattern: $PKG.NewEncoder($W).Encode(...)
+                          - pattern: fmt.Fprint($W, ...)
+                          - pattern: fmt.Fprintf($W, ...)
+                          - pattern: fmt.Fprintln($W, ...)
+                          - pattern: io.WriteString($W, ...)
+            - metavariable-pattern:
+                metavariable: $NEXT
                 patterns:
-                  - pattern: |
-                      $BLOCK
-                      $EXIT(...)
-                  - metavariable-pattern:
-                      metavariable: $EXIT
-                      pattern-either:
-                        - pattern: panic
-                        - pattern: log.Fatal
-                        - pattern: log.Fatalf
-                        - pattern: log.Fatalln
-                        - pattern: os.Exit
-                        - pattern: runtime.Goexit
+                  - pattern-not: continue
+                  - pattern-not: continue $LABEL
+                  - pattern-not: break
+                  - pattern-not: break $LABEL
+                  - pattern-not: goto $LABEL
+                  - pattern-not: panic(...)
+                  - pattern-not: log.Fatal(...)
+                  - pattern-not: log.Fatalf(...)
+                  - pattern-not: log.Fatalln(...)
+                  - pattern-not: os.Exit(...)
+                  - pattern-not: runtime.Goexit(...)
             # Only the nearest successor determines whether execution continues.
             - metavariable-pattern:
                 metavariable: $BLOCK
                 patterns:
-                  - pattern: http.Error(...)
+                  - pattern: http.Error($W, ...)
                   - pattern: $CALL
                   - pattern-not-inside: |
                       func(...) { ... }

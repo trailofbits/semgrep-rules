@@ -1117,3 +1117,42 @@ func wrapWithLocalPackageName(err error, invalid bool, helper wrapHelper) error 
 	}
 	return nil
 }
+
+func wrapAfterLoggingNil(err error, invalid bool) error {
+	if err != nil {
+		return err
+	}
+	log.Print("success: ", err == nil)
+	if invalid {
+		// ruleid: pkg-errors-wrap-nil-err
+		return errors.Wrap(err, "invalid")
+	}
+	return nil
+}
+
+func wrapAfterRetry(err error, retry func() error, invalid bool) error {
+	if err != nil {
+		err = retry()
+		if err != nil {
+			// ok: pkg-errors-wrap-nil-err
+			return errors.Wrap(err, "retry failed")
+		}
+		if invalid {
+			// ruleid: pkg-errors-wrap-nil-err
+			return errors.Wrap(err, "invalid after retry")
+		}
+	}
+	return nil
+}
+
+func wrapAfterReversedGuard(err error, value any) error {
+	if nil != err {
+		return err
+	}
+	switch v := value.(type) {
+	case int:
+		// ruleid: pkg-errors-wrap-nil-err
+		return errors.Wrapf(err, "unexpected integer %d", v)
+	}
+	return nil
+}

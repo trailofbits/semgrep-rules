@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 )
 
@@ -247,4 +248,14 @@ func checkOuterAfterAssertion(v any, err error) error {
 		return localErr
 	}
 	return nil
+}
+
+func keepFirstError(c io.Closer, work func() error) (err error) {
+	defer func() {
+		// ok: shadowed-err-check
+		if closeErr := c.Close(); err == nil {
+			err = closeErr
+		}
+	}()
+	return work()
 }

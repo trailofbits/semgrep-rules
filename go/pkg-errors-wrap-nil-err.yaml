@@ -5,6 +5,7 @@ rules:
       # Match only unconditional exits at the end of the guard.
       go_deeper_stmt: false
       implicit_return: false
+      symmetric_eq: true
       taint_unify_mvars: true
       taint_assume_safe_functions: true
     severity: ERROR
@@ -26,7 +27,8 @@ rules:
         - https://pkg.go.dev/github.com/pkg/errors#WithMessage
         - https://pkg.go.dev/github.com/pkg/errors#WithStack
     mode: taint
-    # Track the checked value so a fresh assignment invalidates the guard.
+    # If two separate branches use the same condition, an assignment in the
+    # first may still leave the merged value marked as nil at a wrap in the second.
     pattern-sources:
       - patterns:
           - pattern-either:
@@ -51,7 +53,19 @@ rules:
         by-side-effect: true
     pattern-sanitizers:
       - patterns:
-          - pattern: $ERR == nil
+          - pattern-either:
+              - pattern: if $ERR == nil { ...; return ... }
+              - patterns:
+                  - pattern: if $ERR == nil { ...; $EXIT(...) }
+                  - metavariable-pattern:
+                      metavariable: $EXIT
+                      pattern-either:
+                        - pattern: panic
+                        - pattern: log.Fatal
+                        - pattern: log.Fatalf
+                        - pattern: log.Fatalln
+                        - pattern: os.Exit
+                        - pattern: runtime.Goexit
           - focus-metavariable: $ERR
         by-side-effect: true
     pattern-sinks:
@@ -77,16 +91,13 @@ rules:
                 - pattern: WithMessagef
                 - pattern: WithStack
           # A trailing wrap at function scope is a common error-return idiom.
-          - pattern-inside:
-              patterns:
-                - pattern: |
-                    $BRANCH
-                    ...
-                - metavariable-regex:
-                    metavariable: $BRANCH
-                    regex: '^(if|switch)\b'
-                - focus-metavariable: $BRANCH
-          # Exclude the non-nil arm, including compound error checks.
+          - pattern-either:
+              - pattern-inside: if ... { ... }
+              - pattern-inside: |
+                  switch ... { case ...: ... }
+              - pattern-inside: |
+                  switch { case ...: ... }
+          # The non-nil check applies until the error is reassigned in this arm.
           - pattern-not-inside:
               patterns:
                 - pattern-either:
@@ -94,5 +105,16 @@ rules:
                     - pattern: if $ERR != nil && ... { $...BODY }
                     - pattern: if ... && $ERR != nil { $...BODY }
                     - pattern: if ... && $ERR != nil && ... { $...BODY }
-                - focus-metavariable: $...BODY
+                - metavariable-pattern:
+                    metavariable: $...BODY
+                    patterns:
+                      - pattern: $WRAP
+                      - pattern: errors.$FN($ERR, ...)
+                      - pattern-not-inside: |
+                          $ERR = ...
+                          ...
+                      - pattern-not-inside: |
+                          ..., $ERR = ...
+                          ...
+                - focus-metavariable: $WRAP
           - focus-metavariable: $ERR
