@@ -60,6 +60,9 @@ rules:
               import "github.com/pkg/errors"
               ...
           - pattern: errors.$FN($ERR, ...)
+          # An inline goroutine may observe a later value of the captured error.
+          - pattern-not-inside: |
+              go func(...) { ... }(...)
           - pattern-not-inside: |
               func $F(..., errors $T, ...) { ... }
           - pattern-not-inside: |

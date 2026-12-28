@@ -1016,23 +1016,23 @@ func wrapInSwitchCase(cond int) error {
 	return nil
 }
 
-// Wrap inside a goroutine launched after the guard. Captured `err` may
-// be mutated by the outer function before the goroutine runs, so the
-// proven-nil reasoning is unsound across goroutine boundaries —
-// documented here for awareness. The rule fires syntactically.
-func tpGoroutineWrap() error {
+// The goroutine observes the reassignment after the channel closes.
+func wrapCapturedError() {
 	err := anotherCall()
 	if err != nil {
-		return err
+		return
 	}
 
+	ready := make(chan struct{})
 	go func() {
+		<-ready
 		if someCondition() {
-			// ruleid: pkg-errors-wrap-nil-err
+			// ok: pkg-errors-wrap-nil-err
 			_ = errors.Wrap(err, "goroutine wrap")
 		}
 	}()
-	return nil
+	err = anotherCall()
+	close(ready)
 }
 
 func conditionalGuard(stop, invalid bool) error {
