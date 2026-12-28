@@ -1,68 +1,50 @@
-import argparse
 import tarfile
 
-def get_parser():
-    parser = argparse.ArgumentParser(description='Process zip files.')
-    parser.add_argument('--path', type=str, required=True,
-                        help='Path to zip file')
-    parser.add_argument('--save-path', type=str, required=True,
-                            help='Output path')
-    return parser
+
+def extract_from_context_manager(path, destination, selected):
+    with tarfile.open(path) as archive:
+        # ok: tarfile-extractall-traversal
+        archive.extractall(destination, filter="data", members=None)
+        # ruleid: tarfile-extractall-traversal
+        archive.extractall(destination)
+        # ruleid: tarfile-extractall-traversal
+        archive.extractall(destination, members=selected, filter="fully_trusted")
+        # ok: tarfile-extractall-traversal
+        archive.extractall(destination, filter=tarfile.data_filter)
 
 
-def extract_1(args):
-    path = args.path
-    save_path = args.save_path
+def extract_from_chained_open(path, destination):
     # ruleid: tarfile-extractall-traversal
-    with tarfile.open(path) as f:
-        f.extractall(save_path)
-
-
-def extract_2(args):
-    path = args.path
-    save_path = args.save_path
-    # ruleid: tarfile-extractall-traversal
-    tarfile.open(path).extractall(save_path)
-
-
-def extract_3(args):
-    path = args.path
-    save_path = args.save_path
-    # ruleid: tarfile-extractall-traversal
-    tf = tarfile.open(path)
-    tf.extractall(save_path)
-
-def extract_4(args, tarobj):
-    # ruleid: tarfile-extractall-traversal
-    tf = tarfile.open(mode='r', fileobj=None)
-    tf.extractall(save_path)
-
-def extract_5(args, tarobj):
+    tarfile.open(path).extractall(destination)
     # ok: tarfile-extractall-traversal
-    tf = tarfile.open(mode='r', fileobj=None)
-    tf.extractall(save_path, members=safu_members())
-
-def extract_6(args, tarobj):
+    tarfile.open(path).extractall(destination, filter="data")
+    # ruleid: tarfile-extractall-traversal
+    tarfile.open(path).extractall(destination, filter="tar")
     # ok: tarfile-extractall-traversal
-    tf = tarfile.open(mode='r', fileobj=None)
-    tf.extractall(members=safu_members(), numeric_owner=True, path=save_path)
-
-def extract_7(args, tarobj):
-    # todoruleid: tarfile-extractall-traversal
-    tf = tarfile.open(mode='r', fileobj=None)
-    tf.extractall(members=None, numeric_owner=True, path=save_path)
-
-def run():
-    parser = get_parser()
-    args = parser.parse_args()
-    extract_1(args)
-    extract_2(args)
-    extract_3(args)
-    extract_4(args)
-    extract_5(args)
-    extract_6(args)
-    extract_7(args)
+    tarfile.open(path).extractall(destination, filter=tarfile.data_filter)
 
 
-if __name__ == '__main__':
-    run()
+def extract_from_assigned_archive(fileobj, destination, selected, custom_filter):
+    archive = tarfile.open(mode="r", fileobj=fileobj)
+    # ruleid: tarfile-extractall-traversal
+    archive.extractall(destination)
+    # ok: tarfile-extractall-traversal
+    archive.extractall(destination, filter="data")
+    # ruleid: tarfile-extractall-traversal
+    archive.extractall(destination, filter=None)
+    # ruleid: tarfile-extractall-traversal
+    archive.extractall(members=None, numeric_owner=True, path=destination)
+    # ruleid: tarfile-extractall-traversal
+    archive.extractall(destination, members=selected)
+    # ok: tarfile-extractall-traversal
+    archive.extractall(destination, members=selected, filter=tarfile.data_filter)
+    # ruleid: tarfile-extractall-traversal
+    archive.extractall(destination, filter=custom_filter)
+
+
+def extract_from_other_archive(path, other, destination):
+    with tarfile.open(path) as archive:
+        # ok: tarfile-extractall-traversal
+        other.extractall(destination)
+        # ruleid: tarfile-extractall-traversal
+        archive.extractall(destination, filter="fully_trusted")
