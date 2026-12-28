@@ -607,3 +607,19 @@ func returnEncodedAfterStop(w http.ResponseWriter, invalid bool) error {
 	}
 	return json.NewEncoder(w).Encode("ok")
 }
+
+func returnLocalEncoder(w http.ResponseWriter, invalid bool) error {
+	enc := json.NewEncoder(w)
+	if invalid {
+		// ruleid: http-error-missing-return
+		http.Error(w, "bad request", http.StatusBadRequest)
+	}
+	return enc.Encode("ok")
+}
+
+func returnLocalAuditEncoder(w http.ResponseWriter, dst io.Writer) error {
+	enc := json.NewEncoder(dst)
+	// ok: http-error-missing-return
+	http.Error(w, "bad request", http.StatusBadRequest)
+	return enc.Encode("audit")
+}

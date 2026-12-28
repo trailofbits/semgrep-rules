@@ -4,6 +4,7 @@ rules:
     # Go closures do not implicitly return their last expression.
     options:
       implicit_return: false
+      symbolic_propagation: true
     severity: ERROR
     message: >-
       `http.Error` writes an error response and execution continues.
@@ -69,10 +70,14 @@ rules:
                             $BLOCK
                             log.$LOG(...)
                             return $RESULT
-                    - pattern-inside: |
-                        $BLOCK
-                        ...
-                        return (<... $W ...>)
+                    - pattern-either:
+                        - pattern: |
+                            $BLOCK
+                            return (<... $W ...>)
+                        - pattern-inside: |
+                            $BLOCK
+                            log.$LOG(...)
+                            return (<... $W ...>)
                     - metavariable-pattern:
                         metavariable: $RESULT
                         pattern-either:

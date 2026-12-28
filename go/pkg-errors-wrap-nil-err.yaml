@@ -68,6 +68,11 @@ rules:
                         - pattern: runtime.Goexit
           - focus-metavariable: $ERR
         by-side-effect: true
+      # A callee can replace the error through its address.
+      - patterns:
+          - pattern: $F(..., &$ERR, ...)
+          - focus-metavariable: $ERR
+        by-side-effect: true
     pattern-sinks:
       - patterns:
           - pattern-inside: |
@@ -102,8 +107,6 @@ rules:
               patterns:
                 - pattern-either:
                     - pattern: if $ERR != nil { $...BODY }
-                    - pattern: if $ERR != nil && ... { $...BODY }
-                    - pattern: if ... && $ERR != nil { $...BODY }
                     - pattern: if ... && $ERR != nil && ... { $...BODY }
                 - metavariable-pattern:
                     metavariable: $...BODY

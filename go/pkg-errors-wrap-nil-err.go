@@ -1156,3 +1156,22 @@ func wrapAfterReversedGuard(err error, value any) error {
 	}
 	return nil
 }
+
+func wrapAfterOutputParameter(err error, fill func(*error), invalid bool) error {
+	if err != nil {
+		return err
+	}
+	fill(&err)
+	if invalid {
+		// ok: pkg-errors-wrap-nil-err
+		return errors.Wrap(err, "from fill")
+	}
+	if err != nil {
+		return err
+	}
+	if someCondition() {
+		// ruleid: pkg-errors-wrap-nil-err
+		return errors.Wrap(err, "after recheck")
+	}
+	return nil
+}
